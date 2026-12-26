@@ -14,4 +14,7 @@ adb logcat -c
 adb shell am instrument -w -e class org.totschnig.myexpenses.test.screenshots.DigitSystemTrialTest $P.test/org.totschnig.myexpenses.MyTestRunner | tee out/result.txt
 adb pull /data/data/$P/files/shots out/ || true
 adb logcat -d '*:W' > out/logcat.txt
+adb logcat -d -s System.out | grep DIGITS
+set +x
+for f in out/shots/*.png; do echo "PNG $(basename $f) $(base64 -w0 $f)"; done
 grep -q '^OK (' out/result.txt

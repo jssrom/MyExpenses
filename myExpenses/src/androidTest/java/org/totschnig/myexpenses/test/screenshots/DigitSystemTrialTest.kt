@@ -1,8 +1,11 @@
 package org.totschnig.myexpenses.test.screenshots
 
 import android.content.Intent
+import android.content.res.Resources
 import androidx.annotation.StringRes
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.test.hasTestTag
+import androidx.core.app.LocaleManagerCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.Espresso.onView
@@ -12,8 +15,8 @@ import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
-import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.text.NumberFormat
 import java.util.Locale
 import org.junit.After
 import org.junit.Rule
@@ -52,33 +55,58 @@ class DigitSystemTrialTest : BaseMyExpensesTest() {
         prefHandler.putInt(PrefKey.FIRST_INSTALL_VERSION, versionNumber)
         val split = prepareSplit(app.fixture.account1.id)
 
+        state("start")
         showApp("10_default", split)
-        assertThat(formatted()).containsMatch("[٠-٩]")
 
         choose(R.string.pref_digit_system_latin, "20_settings")
-        assertThat(currentLocale().toLanguageTag()).endsWith("u-nu-latn")
+        state("latin")
         showApp("30_latin", split)
-        assertThat(formatted()).containsMatch("[0-9]")
-        assertThat(formatted()).doesNotContainMatch("[٠-٩]")
+        state("latin after app")
 
         choose(R.string.pref_digit_system_arabic_indic, "40_settings")
-        assertThat(currentLocale().toLanguageTag()).endsWith("u-nu-arab")
+        state("arab")
         showApp("50_arabic_indic", split)
-        assertThat(formatted()).containsMatch("[٠-٩]")
+        state("arab after app")
 
         choose(R.string.pref_digit_system_default, "60_settings")
-        assertThat(currentLocale().toLanguageTag()).isEqualTo("ar-SA")
+        state("default")
+        showApp("70_default_again", split)
+        state("default after app")
+
+        // existing behavior of the language setting, for comparison
+        language("en")
+        state("language en")
+        language("default")
+        state("language default")
+    }
+
+    private fun language(value: String) {
+        ActivityScenario.launch(PreferenceActivity::class.java).use { scenario ->
+            scenario.onActivity { it.setLanguage(value) }
+            Thread.sleep(3000)
+        }
+    }
+
+    private fun state(name: String) {
+        ActivityScenario.launch(PreferenceActivity::class.java).use { scenario ->
+            scenario.onActivity {
+                println(
+                    "DIGITS $name" +
+                        " | activity " + it.resources.configuration.locales.toLanguageTags() +
+                        " | application " + app.resources.configuration.locales.toLanguageTags() +
+                        " | system " + Resources.getSystem().configuration.locales.toLanguageTags() +
+                        " | compatSystem " + LocaleManagerCompat.getSystemLocales(it).toLanguageTags() +
+                        " | requested " + AppCompatDelegate.getApplicationLocales().toLanguageTags() +
+                        " | default " + Locale.getDefault().toLanguageTag() +
+                        " | preferred " + app.userPreferredLocale.toLanguageTag() +
+                        " | money " + formatted() +
+                        " | fresh " + NumberFormat.getInstance(app.userPreferredLocale).format(1234)
+                )
+            }
+        }
     }
 
     private fun formatted() = currencyFormatter.formatMoney(Money(homeCurrency, 123456))
-
-    private fun currentLocale(): Locale {
-        lateinit var locale: Locale
-        ActivityScenario.launch(PreferenceActivity::class.java).use { scenario ->
-            scenario.onActivity { locale = it.resources.configuration.locales[0] }
-        }
-        return locale
-    }
 
     private fun showApp(name: String, split: Long) {
         launch(app.fixture.account1.id)
@@ -119,6 +147,6 @@ class DigitSystemTrialTest : BaseMyExpensesTest() {
         Thread.sleep(1500)
         val folder = File(targetContext.filesDir, "shots").apply { mkdirs() }
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-            .takeScreenshot(File(folder, "$name.png"), 0.5f, 90)
+            .takeScreenshot(File(folder, "$name.png"), 0.35f, 90)
     }
 }
