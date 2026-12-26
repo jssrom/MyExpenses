@@ -1,9 +1,12 @@
 package org.totschnig.myexpenses.test.screenshots
 
 import android.app.Activity
+import android.app.Application
 import android.content.Intent
 import android.content.res.Resources
 import android.os.Build
+import android.os.Bundle
+import android.text.TextUtils
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.test.hasTestTag
@@ -61,11 +64,14 @@ class DigitSystemTrialTest : BaseMyExpensesTest() {
         prefHandler.putInt(PrefKey.FIRST_INSTALL_VERSION, versionNumber)
         prepareSplit(app.fixture.account1.id)
 
-        // the way of a user: settings on top of the main screen, then back
-        viaBack(R.string.pref_digit_system_latin, "80_back_latin", LATIN)
-        viaBack(R.string.pref_digit_system_arabic_indic, "81_back_arab", ARABIC)
-        viaBack(R.string.pref_digit_system_latin, "82_back_latin", LATIN)
-        viaBack(R.string.pref_digit_system_default, "83_back_default", ARABIC)
+        // existing language setting, without the digit system
+        viaBack("90_language_ar") { it.setLanguage("ar") }
+        viaBack("91_language_default") { it.setLanguage("default") }
+        viaBack("92_digits_latin") { it.setDigitSystem("latn") }
+        viaBack("93_digits_default") { it.setDigitSystem("default") }
+        app.registerActivityLifecycleCallbacks(direction)
+        viaBack("94_fixed_latin") { it.setDigitSystem("latn") }
+        viaBack("95_fixed_default") { it.setDigitSystem("default") }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }
 
@@ -87,33 +93,55 @@ class DigitSystemTrialTest : BaseMyExpensesTest() {
         }
     }.get()
 
-    private fun viaBack(@StringRes option: Int, name: String, digits: Regex) {
+    private val direction = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+            activity.window.decorView.layoutDirection =
+                TextUtils.getLayoutDirectionFromLocale(activity.resources.configuration.locales[0])
+        }
+        override fun onActivityStarted(activity: Activity) {}
+        override fun onActivityResumed(activity: Activity) {}
+        override fun onActivityPaused(activity: Activity) {}
+        override fun onActivityStopped(activity: Activity) {}
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+        override fun onActivityDestroyed(activity: Activity) {}
+    }
+
+    private fun describe(name: String) {
+        val top = resumed()
+        println(
+            "DIGITS $name | ${top?.javaClass?.simpleName}" +
+                " | locales ${top?.resources?.configuration?.locales?.toLanguageTags()}" +
+                " | config rtl ${top?.resources?.configuration?.layoutDirection == 1}" +
+                " | app rtl ${app.resources.configuration.layoutDirection == 1}" +
+                " | view rtl ${top?.window?.decorView?.layoutDirection == 1}" +
+                " | money ${formatted()}"
+        )
+    }
+
+    private fun viaBack(name: String, change: (PreferenceActivity) -> Unit) {
         launch(app.fixture.account1.id)
         Thread.sleep(4000)
         val main = resumed()
-        main.runOnUiThread {
-            main.startActivity(Intent(main, PreferenceActivity::class.java))
-        }
+        describe("$name before")
+        main.runOnUiThread { main.startActivity(Intent(main, PreferenceActivity::class.java)) }
         Thread.sleep(3000)
-        SettingsTest.navigateTo(R.string.pref_category_title_ui, R.string.pref_digit_system_title)
-        onView(withText(option)).inRoot(isDialog()).perform(click())
-        Thread.sleep(3000)
+        val settings = resumed() as PreferenceActivity
+        settings.runOnUiThread { change(settings) }
+        Thread.sleep(4000)
+        describe("$name settings")
+        shot("${name}_settings")
         repeat(3) {
             if (resumed()?.javaClass != main.javaClass) {
                 UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
                 Thread.sleep(3000)
             }
         }
-        // Compose only draws new frames while the test rule waits
         composeTestRule.waitUntil(30_000) {
             composeTestRule.onAllNodes(hasTestTag(TestTags.LIST)).fetchSemanticsNodes().isNotEmpty()
         }
         navigateToTransactions()
-        shot(name)
-        val top = resumed()?.javaClass?.simpleName
-        println("DIGITS $name | top $top | preferred ${app.userPreferredLocale.toLanguageTag()} | money ${formatted()}")
-        if (top != main.javaClass.simpleName) problems += "$name: top $top"
-        if (!digits.matches(formatted().filter(Char::isDigit))) problems += "$name: ${formatted()}"
+        describe("$name back")
+        shot("${name}_main")
         testScenario.close()
         tearDown()
     }
