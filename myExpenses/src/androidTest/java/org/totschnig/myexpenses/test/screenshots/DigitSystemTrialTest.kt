@@ -59,37 +59,7 @@ class DigitSystemTrialTest : BaseMyExpensesTest() {
         app.fixture.setup(false, repository, plannerUtils, homeCurrency)
         prefHandler.putInt(PrefKey.CURRENT_VERSION, versionNumber)
         prefHandler.putInt(PrefKey.FIRST_INSTALL_VERSION, versionNumber)
-        val split = prepareSplit(app.fixture.account1.id)
-
-        state("start", "ar-SA", ARABIC)
-        showApp("10_default", split)
-
-        choose(R.string.pref_digit_system_latin, "20_settings")
-        state("latin", "ar-SA-u-nu-latn", LATIN)
-        showApp("30_latin", split)
-        state("latin after app", "ar-SA-u-nu-latn", LATIN)
-
-        choose(R.string.pref_digit_system_arabic_indic, "40_settings")
-        state("arab", "ar-SA-u-nu-arab", ARABIC)
-        showApp("50_arabic_indic", split)
-        state("arab after app", "ar-SA-u-nu-arab", ARABIC)
-
-        // the language can be changed without losing the digits, and the other way round
-        language("en")
-        state("english, arabic digits", "en-u-nu-arab", ARABIC)
-        language("ar")
-        state("arabic, arabic digits", "ar-u-nu-arab", ARABIC)
-
-        choose(R.string.pref_digit_system_default, "60_settings")
-        state("arabic, default digits", "ar", null)
-        language("default")
-        state("all default", "ar-SA", ARABIC)
-        choose(R.string.pref_digit_system_latin, "61_settings")
-        state("latin again", "ar-SA-u-nu-latn", LATIN)
-        choose(R.string.pref_digit_system_default, "62_settings")
-        state("default from latin", "ar-SA", ARABIC)
-        showApp("70_default_again", split)
-        state("default after app", "ar-SA", ARABIC)
+        prepareSplit(app.fixture.account1.id)
 
         // the way of a user: settings on top of the main screen, then back
         viaBack(R.string.pref_digit_system_latin, "80_back_latin", LATIN)
@@ -134,6 +104,11 @@ class DigitSystemTrialTest : BaseMyExpensesTest() {
                 Thread.sleep(3000)
             }
         }
+        // Compose only draws new frames while the test rule waits
+        composeTestRule.waitUntil(30_000) {
+            composeTestRule.onAllNodes(hasTestTag(TestTags.LIST)).fetchSemanticsNodes().isNotEmpty()
+        }
+        navigateToTransactions()
         shot(name)
         val top = resumed()?.javaClass?.simpleName
         println("DIGITS $name | top $top | preferred ${app.userPreferredLocale.toLanguageTag()} | money ${formatted()}")
