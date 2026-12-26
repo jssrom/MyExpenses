@@ -638,6 +638,19 @@ abstract class BaseActivity :
     }
 
     private fun setApplicationLocale(locale: Locale?) {
+        if (locale == null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            // The resources of the application can still have the previous locale. AppCompat takes
+            // it for the system locale and would apply it again.
+            with(applicationContext.resources) {
+                @Suppress("DEPRECATION")
+                updateConfiguration(
+                    Configuration(configuration).apply {
+                        setLocales(Resources.getSystem().configuration.locales)
+                    },
+                    displayMetrics
+                )
+            }
+        }
         AppCompatDelegate.setApplicationLocales(
             locale?.let { LocaleListCompat.create(it) } ?: LocaleListCompat.getEmptyLocaleList()
         )

@@ -19,6 +19,7 @@ import java.io.File
 import java.text.NumberFormat
 import java.util.Locale
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestRule
@@ -55,30 +56,39 @@ class DigitSystemTrialTest : BaseMyExpensesTest() {
         prefHandler.putInt(PrefKey.FIRST_INSTALL_VERSION, versionNumber)
         val split = prepareSplit(app.fixture.account1.id)
 
-        state("start")
+        state("start", "ar-SA", ARABIC)
         showApp("10_default", split)
 
         choose(R.string.pref_digit_system_latin, "20_settings")
-        state("latin")
+        state("latin", "ar-SA-u-nu-latn", LATIN)
         showApp("30_latin", split)
-        state("latin after app")
+        state("latin after app", "ar-SA-u-nu-latn", LATIN)
 
         choose(R.string.pref_digit_system_arabic_indic, "40_settings")
-        state("arab")
+        state("arab", "ar-SA-u-nu-arab", ARABIC)
         showApp("50_arabic_indic", split)
-        state("arab after app")
+        state("arab after app", "ar-SA-u-nu-arab", ARABIC)
+
+        // the language can be changed without losing the digits, and the other way round
+        language("en")
+        state("english, arabic digits", "en-u-nu-arab", ARABIC)
+        language("ar")
+        state("arabic, arabic digits", "ar-u-nu-arab", ARABIC)
 
         choose(R.string.pref_digit_system_default, "60_settings")
-        state("default")
-        showApp("70_default_again", split)
-        state("default after app")
-
-        // existing behavior of the language setting, for comparison
-        language("en")
-        state("language en")
+        state("arabic, default digits", "ar", null)
         language("default")
-        state("language default")
+        state("all default", "ar-SA", ARABIC)
+        choose(R.string.pref_digit_system_latin, "61_settings")
+        state("latin again", "ar-SA-u-nu-latn", LATIN)
+        choose(R.string.pref_digit_system_default, "62_settings")
+        state("default from latin", "ar-SA", ARABIC)
+        showApp("70_default_again", split)
+        state("default after app", "ar-SA", ARABIC)
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }
+
+    private val problems = mutableListOf<String>()
 
     private fun language(value: String) {
         ActivityScenario.launch(PreferenceActivity::class.java).use { scenario ->
@@ -87,7 +97,7 @@ class DigitSystemTrialTest : BaseMyExpensesTest() {
         }
     }
 
-    private fun state(name: String) {
+    private fun state(name: String, tag: String, digits: Regex?) {
         ActivityScenario.launch(PreferenceActivity::class.java).use { scenario ->
             scenario.onActivity {
                 println(
@@ -102,6 +112,11 @@ class DigitSystemTrialTest : BaseMyExpensesTest() {
                         " | money " + formatted() +
                         " | fresh " + NumberFormat.getInstance(app.userPreferredLocale).format(1234)
                 )
+                val found = app.userPreferredLocale.toLanguageTag()
+                if (found != tag) problems += "$name: locale $found, expected $tag"
+                if (digits != null && !digits.matches(formatted().filter(Char::isDigit))) {
+                    problems += "$name: ${formatted()}"
+                }
             }
         }
     }
@@ -148,5 +163,10 @@ class DigitSystemTrialTest : BaseMyExpensesTest() {
         val folder = File(targetContext.filesDir, "shots").apply { mkdirs() }
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
             .takeScreenshot(File(folder, "$name.png"), 0.35f, 90)
+    }
+
+    companion object {
+        val LATIN = Regex("[0-9]+")
+        val ARABIC = Regex("[\u0660-\u0669]+")
     }
 }
